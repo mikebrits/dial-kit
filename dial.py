@@ -66,13 +66,31 @@ def flash(out, port, restore):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
+    help_text = {
+        'setup': 'install pinned Arduino core and libraries',
+        'ports': 'list serial ports and detected boards',
+        'test': 'run native logic tests without a dial',
+        'new': 'copy a starter app into apps/ (choose --from)',
+        'snapshot': 'render the initial screen to build/APP/screen.png',
+        'preview': 'serve an interactive desktop preview on localhost',
+        'mirror': 'serve a two-way USB mirror for a compatible app',
+        'build': 'compile firmware without touching USB',
+        'flash': 'build and install an app on the selected USB dial',
+        'restore': 'reinstall the original game with bootloader and partition table',
+    }
     for cmd in ('ports', 'setup', 'test'):
-        commands.add_parser(cmd)
-    for cmd in ('new', 'build', 'flash', 'preview', 'restore'):
-        sub = commands.add_parser(cmd)
+        commands.add_parser(cmd, help=help_text[cmd])
+    for cmd in ('new', 'build', 'flash', 'preview', 'snapshot', 'mirror', 'restore'):
+        sub = commands.add_parser(cmd, help=help_text[cmd])
         if cmd != 'restore':
             sub.add_argument('app')
-        if cmd in ('flash', 'restore'):
+        if cmd == 'new':
+            sub.add_argument('--from', dest='template', choices=['hello', 'rainbow', 'bookie'],
+                             default='hello')
+        if cmd == 'flash':
+            sub.add_argument('--provision', action='store_true',
+                             help='also write the bootloader and partition table')
+        if cmd in ('flash', 'restore', 'mirror'):
             sub.add_argument('--port', required=True)
     args = parser.parse_args()
     BUILD.mkdir(exist_ok=True)
@@ -83,7 +101,11 @@ def main():
     if args.command == 'test':
         run('c++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-pedantic',
             '-I', APPS / 'bookie/src/bookie', ROOT / 'tests/game.cpp', '-o', BUILD / 'game')
-        return run(BUILD / 'game')
+        run(BUILD / 'game')
+        run('c++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-pedantic',
+            '-I', ROOT / 'kit', '-I', APPS / 'rainbow/src', ROOT / 'tests/link.cpp',
+            '-o', BUILD / 'link-test')
+        return run(BUILD / 'link-test')
     name = getattr(args, 'app', 'bookie')
     if not re.fullmatch('[a-z][a-z0-9_-]*', name):
         parser.error('Choose a lowercase app name starting with a letter.')
@@ -91,16 +113,23 @@ def main():
     if args.command == 'new':
         if app.exists():
             parser.error('This app already exists.')
-        shutil.copytree(APPS / 'hello', app)
+        shutil.copytree(APPS / args.template, app)
         print('Edit', app / 'app.cpp')
         return
     if not (app / 'app.cpp').is_file():
         parser.error(f'No app.cpp in {app}')
-    if args.command == 'preview':
-        return run(sys.executable, ROOT / 'preview/preview.py', app)
+    if args.command in ('preview', 'mirror', 'snapshot'):
+        extra = []
+        if args.command == 'mirror':
+            if not (app / 'protocol.txt').is_file():
+                parser.error('Mirror needs a USB protocol. Start with new APP --from rainbow.')
+            extra = ['--port', args.port]
+        elif args.command == 'snapshot':
+            extra = ['--snapshot']
+        return run(sys.executable, ROOT / 'preview/preview.py', app, *extra)
     out = build(app)
     if args.command in ('flash', 'restore'):
-        flash(out, args.port, args.command == 'restore')
+        flash(out, args.port, args.command == 'restore' or args.provision)
 
 
 if __name__ == '__main__':

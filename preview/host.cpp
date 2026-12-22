@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstring>
+#ifdef DIAL_MIRROR
+namespace app { bool mirror(const char *snapshot); }
+#endif
 
 using Frame = std::array<uint16_t, 360 * 360>;
 static Frame lcd, black;
@@ -44,10 +48,17 @@ int main() {
     return 1;
   }
   unsigned dt;
+#ifdef DIAL_MIRROR
+  char state[96];
+  while (std::scanf("%u %95[^\n]", &dt, state) == 2) {
+    now += dt;
+    if (!app::mirror(state)) return 2;
+#else
   int x, y, down, clicks;
   while (std::scanf("%u %d %d %d %d", &dt, &x, &y, &down, &clicks) == 5) {
     now += dt;
     app::step({now, x, y, down != 0, clicks});
+#endif
     lv_timer_handler();
     lv_refr_now(display);
     const auto &frame = lit ? lcd : black;
