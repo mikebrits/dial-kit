@@ -1,0 +1,9 @@
+# Developing a Dial Kit app
+
+- Start with `python3 dial.py new myapp`. Work in `apps/myapp/app.cpp` and put extra headers, C++ files and generated C assets under `apps/myapp/src/`. Include them relative to the app. Build stages a temporary Arduino sketch. Changes under `build/` are disposable.
+- Implement `app::name()`, `app::begin()` and `app::step(const dial::Input &)`. Build LVGL widgets in begin. Update existing widgets only when values change. Keep step nonblocking. Use unsigned differences of `in.ms` for timeouts and respect multiple signed clicks per sample.
+- The 360 × 360 display has centre (180, 180) and radius 180. Keep text inside the circular mask. Touch coordinates are valid only while down. The board dispatches samples to the app directly. Handle a press once and cancel drags for destructive actions. Check that the release after a hold cannot trigger the next screen.
+- Keep application code portable. Put Arduino and ESP-IDF calls in `kit/board.cpp`, declare new hardware functions in `kit/dial.h` and provide desktop substitutes in `preview/host.cpp`. The hardware polls approximately every 5 ms. The preview follows browser frames.
+- The ST77916 uses QSPI CS 14, clock 13, data 15–18, reset 21 and backlight 47. I²C uses SDA 11 and SCL 12. Touch is at 0x15 with interrupt 9 and reset 10. Haptics use 0x5A. The rotary pulses arrive on 8 and 7. Keep the two 60-line RGB565 DMA buffers and the panel-specific initialization.
+- Use `python3 dial.py test` for the game, `python3 dial.py preview myapp` to exercise the UI and `python3 dial.py build myapp` for the target. For shared changes build both examples. Check reset, wrap, long holds and quick taps. For Blind Bookie ensure the backlight stays dark during the transition from private odds to public results.
+- Keep credentials, device dumps, private settings and compiled outputs out of Git. Flash only the selected ESP32-S3 port. The separate Bluetooth controller is outside this kit.

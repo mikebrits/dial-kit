@@ -1,0 +1,10 @@
+/build/
+.DS_Store
+__pycache__/
+*.bin
+*.elf
+*.map
+*.zip
+.env*
+*secret*
+/backups/

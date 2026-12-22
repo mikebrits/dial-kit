@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dial Kit · Preview</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; background:#10141e; color:#ecf2ff; font:16px system-ui; text-align:center }
+  main { min-height:100svh; display:grid; place-content:center; justify-items:center; gap:26px; padding:24px 0 }
+  h1 { font-size:14px; letter-spacing:.22em; text-transform:uppercase; margin:0; color:#86ebc3 }
+  canvas { width:min(360px,82vw); aspect-ratio:1; background:black; border-radius:50%;
+    touch-action:none; cursor:pointer; box-shadow:0 0 0 3px #111,0 0 0 12px #343c49,0 16px 34px #0009 }
+  p { margin:0; font-size:14px; color:#afbed4; line-height:1.6 }
+  button { background:#2c3546; border:0; color:inherit; font-size:24px; padding:10px 30px;
+    border-radius:24px; cursor:pointer; margin:0 4px }
+  button:active { color:#10141e; background:#86ebc3 }
+</style>
+<main>
+  <h1>Dial Kit &nbsp; / &nbsp; Preview</h1>
+  <canvas width="360" height="360" aria-label="Simulated touch screen"></canvas>
+  <div><button aria-label="Turn left">↶</button><button aria-label="Turn right">↷</button></div>
+  <p>Turn with ← → or scroll over the dial.<br>Click, drag or hold on the screen.</p>
+</main>
+<script>
+const screenEl = document.querySelector('canvas')
+const ctx = screenEl.getContext('2d')
+const image = ctx.createImageData(360,360)
+let clicks = 0, last = performance.now(), contact = [0,0,0]
+const events = []
+document.querySelectorAll('button').forEach((b,i) => b.onclick = () => clicks += i ? 1 : -1)
+window.onkeydown = e => {
+  if (e.key === 'ArrowRight') clicks++
+  if (e.key === 'ArrowLeft') clicks--
+}
+screenEl.onwheel = e => { e.preventDefault(); clicks -= Math.sign(e.deltaY) }
+function pointer(e,down) {
+  const r = screenEl.getBoundingClientRect()
+  events.push([Math.floor((e.clientX-r.left)*360/r.width),Math.floor((e.clientY-r.top)*360/r.height),down])
+}
+screenEl.onpointerdown = e => { screenEl.setPointerCapture(e.pointerId); pointer(e,1) }
+screenEl.onpointermove = e => {
+  if (!screenEl.hasPointerCapture(e.pointerId)) return
+  if (events.length > 1 && events.at(-1)[2]) events.pop()
+  pointer(e,1)
+}
+screenEl.onpointerup = screenEl.onpointercancel = e => pointer(e,0)
+async function frame(now) {
+  contact = events.shift() || contact
+  const body = [Math.min(999999,Math.round(now-last)), ...contact, clicks].join(' ')
+  last = now
+  clicks = 0
+  try {
+    const response = await fetch('/frame', {method:'POST',body})
+    if (!response.ok) throw Error()
+    const pixels = new Uint16Array(await response.arrayBuffer())
+    for (let i=0; i<pixels.length; i++) {
+      const p = pixels[i]
+      image.data[4*i] = (p>>11)*255/31
+      image.data[4*i+1] = ((p>>5)&63)*255/63
+      image.data[4*i+2] = (p&31)*255/31
+      image.data[4*i+3] = 255
+    }
+    ctx.putImageData(image,0,0)
+    requestAnimationFrame(frame)
+  } catch {
+    document.querySelector('p').textContent = 'Preview stopped. Restart the preview and open its new link.'
+  }
+}
+requestAnimationFrame(frame)
+</script>
+</html>
